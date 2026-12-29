@@ -17,7 +17,7 @@ SCENE = 3.0        # segundos por cena
 XFADE = 0.5        # duração do crossfade
 ZOOM_W, ZOOM_H = W * 2, H * 2   # upscale antes do zoom (evita tremida)
 
-cenas = sorted(FRAMES.glob("cena-*.png"))
+cenas = sorted((FRAMES / "reels").glob("cena-*.png"))   # artes 1080x1920
 assert len(cenas) == 6, f"esperava 6 cenas, achei {len(cenas)}"
 
 inputs = []

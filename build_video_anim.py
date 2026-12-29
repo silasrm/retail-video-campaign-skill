@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Reels animado 1080x1920 do comercial Lila Pitanga.
+"""Vídeos animados do comercial Lila Pitanga — Reels (9:16) e Feed (4:5).
 
 Em vez de dar zoom numa imagem chapada, cada cena é renderizada a partir do
 mesmo HTML/CSS aprovado em gen_board.py e animada com a Web Animations API
@@ -7,8 +7,15 @@ mesmo HTML/CSS aprovado em gen_board.py e animada com a Web Animations API
 Cada frame é capturado pelo Playwright no tempo exato e vai por pipe para o
 ffmpeg, que costura tudo com crossfade entre as cenas.
 
-Saída: reels-lila-pitanga-animado.mp4
+Formatos: `reels` (1080x1920) e `feed` (1080x1350). Escolha em `SELECAO` ou
+pela linha de comando:
+
+    python3 build_video_anim.py                 # respeita SELECAO
+    python3 build_video_anim.py --formato reels # só Reels
+    python3 build_video_anim.py --formato feed  # só Feed
+    python3 build_video_anim.py --formato ambos # os dois
 """
+import argparse
 import re
 import subprocess
 from pathlib import Path
@@ -18,25 +25,60 @@ from playwright.sync_api import sync_playwright
 import gen_board
 
 BASE = Path(__file__).parent
-OUT = BASE / "reels-lila-pitanga-animado.mp4"
 
-W, H = 564, 1003          # viewport CSS (mesmo de gen_frames.py)
 FPS = 30
 XFADE = 0.5               # crossfade entre cenas, feito no ffmpeg
 
+# Quem é gerado quando ninguém passa --formato: "ambos" | "reels" | "feed"
+SELECAO = "ambos"
+
+FORMATO_SPEC = {
+    "reels": dict(
+        w=564, h=1003, largura=1080, altura=1920,
+        out="reels-lila-pitanga-animado.mp4",
+        css="",
+    ),
+    # Feed 4:5 (1080x1350): mesma composição, vertical mais curta.
+    # A foto encolhe para 76% e a tipografia desce um degrau para caber.
+    "feed": dict(
+        w=564, h=705, largura=1080, altura=1350,
+        out="feed-lila-pitanga-animado.mp4",
+        css="""
+        .prod-stage { padding: 5.5% 8% 5%; gap: 8px; }
+        .photo-wrap { width: 76%; align-self: center; }
+        .copy { padding: 12px 2px 0; }
+        .pname { font-size: 25px; line-height: 1.04; }
+        .psub { font-size: 12.5px; margin-top: 6px; letter-spacing: 1.4px; }
+        .pben { margin-top: 9px; font-size: 15px; }
+        .pben span { font-size: 13px; }
+        .price { margin-top: 14px; font-size: 26px; padding: 10px 18px; }
+        .open-stack { gap: 13px; }
+        .logo-open { width: 80%; }
+        .logo-end { width: 58%; }
+        .cta { font-size: 26px; padding: 14px 28px; }
+        .wa-ico { width: 27px; height: 27px; }
+        .cta-num { font-size: 25px; }
+        .cta-link, .cta-end { font-size: 14px; }
+        """,
+    ),
+}
+
 CSS = re.search(r"<style>(.*?)</style>", gen_board.HTML, re.S).group(1)
 
-FRAME_CSS = f"""
-  html, body {{ width: {W}px; height: {H}px; overflow: hidden; }}
+
+def frame_css(spec):
+    return f"""
+  html, body {{ width: {spec['w']}px; height: {spec['h']}px; overflow: hidden; }}
   .board {{ padding: 0; background: none; }}
   .phone {{
-    width: {W}px; height: {H}px; aspect-ratio: auto;
+    width: {spec['w']}px; height: {spec['h']}px; aspect-ratio: auto;
     border-radius: 0; box-shadow: none; overflow: hidden;
   }}
   .safe {{ display: none; }}
   .prod-stage {{ padding: 8% 6% 8%; justify-content: center; gap: 0; }}
   .price {{ position: static; align-self: flex-end; margin-top: 28px; }}
-"""
+""" + spec["css"]
+
 
 TMPL = (
     "<!DOCTYPE html><html lang='pt-BR'><head><meta charset='utf-8'>"
@@ -144,23 +186,23 @@ def segundos(dur_str):
     return float(dur_str.replace(" s", "").replace(",", "."))
 
 
-def build(scene, dur):
+def build(scene, dur, spec):
     js = ANIM_JS.replace("({abertura, encerramento, produto})[window.__tipo]();", "")
     js += f"\nwindow.__D = {dur * 1000:.0f};\nwindow.__tipo = '{TIPO.get(scene['n'], 'produto')}';\n"
     js += "({abertura, encerramento, produto})[window.__tipo]();\n"
-    return TMPL.format(css=CSS, frame_css=FRAME_CSS, corpo=scene["corpo"], js=js)
+    return TMPL.format(css=CSS, frame_css=frame_css(spec), corpo=scene["corpo"], js=js)
 
 
-def render_cena(page, scene, dur):
+def render_cena(page, scene, dur, spec):
     """Captura a cena animada frame a frame e devolve um mp4 temporário."""
     html = BASE / "frames" / f"_anim-{scene['n']}.html"
-    html.write_text(build(scene, dur), encoding="utf-8")
+    html.write_text(build(scene, dur, spec), encoding="utf-8")
     tmp = BASE / "frames" / f"_anim-{scene['n']}.mp4"
 
     ff = [
         "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
         "-f", "image2pipe", "-c:v", "mjpeg", "-framerate", str(FPS), "-i", "-",
-        "-vf", "scale=1080:1920:flags=lanczos",
+        "-vf", f"scale={spec['largura']}:{spec['altura']}:flags=lanczos",
         "-c:v", "libx264", "-preset", "fast", "-crf", "16",
         "-pix_fmt", "yuv420p", "-r", str(FPS), str(tmp),
     ]
@@ -180,7 +222,7 @@ def render_cena(page, scene, dur):
     return tmp
 
 
-def montar(partes, durs):
+def montar(partes, durs, out):
     """Costura os clipes com crossfade usando xfade."""
     entradas = []
     for f in partes:
@@ -206,30 +248,46 @@ def montar(partes, durs):
         "-filter_complex", ";".join(filtros), "-map", "[v]",
         "-c:v", "libx264", "-preset", "medium", "-crf", "18",
         "-pix_fmt", "yuv420p", "-r", str(FPS), "-movflags", "+faststart",
-        str(OUT),
+        str(out),
     ]
     if subprocess.run(cmd).returncode != 0:
         raise SystemExit("ffmpeg falhou na montagem")
     return total
 
 
-def main():
+def gerar(nome_formato):
+    spec = FORMATO_SPEC[nome_formato]
+    out = BASE / spec["out"]
     cenas = gen_board.CENAS
     durs = [segundos(c["dur"]) for c in cenas]
     total = sum(durs) - XFADE * (len(cenas) - 1)
-    print("durações:", durs, "→ total", round(total, 2), "s")
+    print(f"[{nome_formato}] {spec['largura']}x{spec['altura']} ·",
+          "durações:", durs, "→ total", round(total, 2), "s")
 
     with sync_playwright() as p:
         browser = p.chromium.launch(channel="chrome")
-        page = browser.new_page(viewport={"width": W, "height": H},
-                                device_scale_factor=1080 / W)
-        partes = [render_cena(page, c, d) for c, d in zip(cenas, durs)]
+        page = browser.new_page(viewport={"width": spec["w"], "height": spec["h"]},
+                                device_scale_factor=spec["largura"] / spec["w"])
+        partes = [render_cena(page, c, d, spec) for c, d in zip(cenas, durs)]
         browser.close()
 
-    montar(partes, durs)
+    montar(partes, durs, out)
     for f in partes:
         f.unlink(missing_ok=True)
-    print("ok:", OUT, f"{OUT.stat().st_size / 1024 / 1024:.2f} MB")
+    print(f"[{nome_formato}] ok:", out, f"{out.stat().st_size / 1024 / 1024:.2f} MB")
+
+
+def main():
+    ap = argparse.ArgumentParser(description="Gera os vídeos animados do comercial")
+    ap.add_argument("--formato", choices=["ambos", "reels", "feed"],
+                    default=SELECAO, help="quais formatos gerar (padrão: SELECAO)")
+    args = ap.parse_args()
+
+    escolha = args.formato
+    ordem = ["reels", "feed"] if escolha == "ambos" else [escolha]
+    print("formatos:", ", ".join(ordem))
+    for nome in ordem:
+        gerar(nome)
 
 
 if __name__ == "__main__":

@@ -1,34 +1,52 @@
 ---
 name: lila-reels-animado
-description: Pipeline do Reels 1080x1920 da Lila Pitanga (artes HTML/CSS → vídeo animado → trilha sintetizada com whoosh nas transições e acento no preço). Use ao refazer, regerar ou alterar o comercial, as animações das cenas, o timing do preço, a trilha, os efeitos de transição ou a montagem final.
+description: Pipeline dos vídeos da Lila Pitanga — Reels 1080x1920 e Feed 1080x1350 (artes HTML/CSS → vídeo animado → trilha sintetizada com whoosh nas transições e acento no preço). Use ao refazer, regerar ou alterar o comercial, as animações das cenas, o timing do preço, a trilha, os efeitos de transição, a montagem final, ou para escolher entre gerar Reels, Feed ou os dois.
 ---
 
-# Reels animado Lila Pitanga — pipeline completo
+# Vídeos animados Lila Pitanga — pipeline completo
 
 Tudo é gerado por código, sem dependência externa de licença: as artes nascem de
 HTML/CSS, a animação é dirigida por JavaScript e a trilha é sintetizada em Python.
+
+## Formatos
+
+| formato | arquivo de vídeo | tamanho | uso |
+|---|---|---|---|
+| `reels` | `reels-lila-pitanga-*.mp4` | 1080×1920 (9:16) | Reels / Stories |
+| `feed`  | `feed-lila-pitanga-*.mp4`  | 1080×1350 (4:5)  | vídeo no feed |
+
+**Escolha entre gerar um ou os dois** — cada script tem a constante `SELECAO`
+(`"ambos"`, `"reels"` ou `"feed"`) e aceita a flag:
+
+```bash
+python3 build_video_anim.py --formato reels   # só 9:16
+python3 build_video_anim.py --formato feed    # só 4:5
+python3 build_video_anim.py --formato ambos   # os dois (padrão de SELECAO)
+```
+
+`gen_frames.py` e `finalizar.py` aceitam a mesma flag. Para "desligar" de vez um
+formato, mude `SELECAO` no topo do script — sem editar CSS nem apagar arquivo.
 
 Ordem de execução:
 
 ```bash
 python3 gen_board.py        # storyboard.html (prancha de 6 cenas)
-python3 gen_frames.py       # frames/cena-01..06.png  (artes estáticas 1080x1920)
-python3 build_video_anim.py # reels-lila-pitanga-animado.mp4  (mudo, animado)
-python3 build_trilha.py     # audio/trilha-lila-pitanga.wav   (música + efeitos)
-ffmpeg -y -i reels-lila-pitanga-animado.mp4 -i audio/trilha-lila-pitanga.wav \
-  -c:v copy -c:a aac -b:a 192k -shortest -movflags +faststart \
-  reels-lila-pitanga-com-trilha.mp4
+python3 gen_frames.py --formato ambos      # frames/reels/ e frames/feed/
+python3 build_video_anim.py --formato ambos # *_animado.mp4 (mudos, animados)
+python3 build_trilha.py     # audio/trilha-lila-pitanga.wav (música + efeitos)
+python3 finalizar.py --formato ambos       # *_com-trilha.mp4 (cópia de stream)
 ```
 
-`build_video.py` (Ken Burns simples sobre os frames estáticos, 15,5 s) é a versão
+`build_video.py` (Ken Burns simples sobre `frames/reels/`, 15,5 s) é a versão
 antiga e mais leve — só use se pedirem algo sem animação de elementos.
 
 ## 1. Artes (`gen_board.py` → `gen_frames.py`)
 
 - `gen_board.py` guarda `CENAS` (n, tc, dur, titulo, corpo, texto, mov) e o CSS.
   `dur` é a fonte da verdade dos tempos: **2 s + 6 s + 6 s + 6 s + 6 s + 4 s**.
-- `gen_frames.py` reaproveita o CSS e renderiza cada cena em viewport 564×1003 com
-  `device_scale_factor = 1080/564`, depois reamostra para 1080×1920.
+- `gen_frames.py` reaproveita o CSS e renderiza cada cena no viewport do formato
+  (`reels` 564×1003, `feed` 564×705) com `device_scale_factor = 1080/564`,
+  depois reamostra para 1080×1920 / 1080×1350.
 - Recortes de produto (tirar embalagem vizinha) ficam em `recortes.py` → `assets_clean/`.
 
 ## 2. Animação (`build_video_anim.py`)
@@ -51,6 +69,23 @@ Movimento por tipo de cena:
 
 Tempos do preço: fração **0,464** da cena (`D * 0.58 * 0.8`, ou seja, 20% mais
 rápido que a primeira versão). Em cena de 6 s → 2,784 s.
+
+### Feed 4:5 (1080×1350)
+
+Não é recorte nem letterbox: o formato tem seu próprio bloco `css` em
+`FORMATO_SPEC["feed"]` (duplicado em `gen_frames.py`). A composição é a mesma,
+com a vertical mais curta:
+
+- `.photo-wrap` vai a **76%** de largura e centraliza;
+- tipografia desce um degrau: `.pname` 25 px, `.psub` 12,5 px, `.pben` 15 px,
+  `.price` 26 px com padding 10×18;
+- cenas 01/06: `.open-stack` com `gap: 13px`, `.logo-open` 80%, `.logo-end` 58%,
+  `.cta` 26 px, `.cta-link`/`.cta-end` 14 px.
+
+Se mexer nesses valores, confira com o Playwright: no estado final da cena
+(`window.__seek(5.9)`) o `.phone` deve ter `scrollHeight == altura` e `.photo-wrap`
+(não pode encostar em `.copy`) e `.price` dentro da tela. O `.open-stack` da cena
+06 passa ~5 px do topo **por causa** do `scale(1.025)` da animação — é esperado.
 
 Armadilhas já resolvidas (não repita):
 - `1003 * 1080/564 = 1921` px de altura → o x264 recusa altura ímpar.
