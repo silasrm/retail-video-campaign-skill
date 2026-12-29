@@ -29,7 +29,10 @@ SELECAO = "ambos"
 
 FORMATO_SPEC = {
     "reels": dict(w=564, h=1003, largura=1080, altura=1920, css=""),
-    "feed": dict(w=564, h=705, largura=1080, altura=1350, css="""
+    "feed": dict(w=564, h=705, largura=1080, altura=1350, preco_sobre_foto=True, css="""
+        .photo-wrap { position: relative; }
+        .price { position: absolute; right: 6%; bottom: 6%; margin: 0;
+                 font-size: 25px; padding: 9px 16px; z-index: 2; }
         .prod-stage { padding: 5.5% 8% 5%; gap: 8px; }
         .photo-wrap { width: 76%; align-self: center; }
         .copy { padding: 12px 2px 0; }
@@ -37,7 +40,6 @@ FORMATO_SPEC = {
         .psub { font-size: 12.5px; margin-top: 6px; letter-spacing: 1.4px; }
         .pben { margin-top: 9px; font-size: 15px; }
         .pben span { font-size: 13px; }
-        .price { margin-top: 14px; font-size: 26px; padding: 10px 18px; }
         .open-stack { gap: 13px; }
         .logo-open { width: 80%; }
         .logo-end { width: 58%; }
@@ -65,11 +67,17 @@ def frame_css(spec):
 
 TMPL = """<!DOCTYPE html>
 <html lang="pt-BR"><head><meta charset="utf-8"><style>{css}{frame_css}</style></head>
-<body><div class="board"><div class="phone">{corpo}</div></div></body></html>"""
+<body><div class="board"><div class="phone">{corpo}</div></div>{js}</body></html>"""
+
+# no feed o selo de preço fica sobreposto no canto da foto
+JS_PRECO = ("<script>(function(){const p=document.querySelector('.price'),"
+            "w=document.querySelector('.photo-wrap');"
+            "if(p&&w)w.appendChild(p);})();</script>")
 
 
 def build(scene, spec):
-    return TMPL.format(css=CSS, frame_css=frame_css(spec), corpo=scene["corpo"])
+    return TMPL.format(css=CSS, frame_css=frame_css(spec), corpo=scene["corpo"],
+                       js=JS_PRECO if spec.get("preco_sobre_foto") else "")
 
 
 def gerar(nome_formato):

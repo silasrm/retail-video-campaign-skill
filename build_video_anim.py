@@ -43,7 +43,11 @@ FORMATO_SPEC = {
     "feed": dict(
         w=564, h=705, largura=1080, altura=1350,
         out="feed-lila-pitanga-animado.mp4",
+        preco_sobre_foto=True,
         css="""
+        .photo-wrap { position: relative; }
+        .price { position: absolute; right: 6%; bottom: 6%; margin: 0;
+                 font-size: 25px; padding: 9px 16px; z-index: 2; }
         .prod-stage { padding: 5.5% 8% 5%; gap: 8px; }
         .photo-wrap { width: 76%; align-self: center; }
         .copy { padding: 12px 2px 0; }
@@ -51,7 +55,6 @@ FORMATO_SPEC = {
         .psub { font-size: 12.5px; margin-top: 6px; letter-spacing: 1.4px; }
         .pben { margin-top: 9px; font-size: 15px; }
         .pben span { font-size: 13px; }
-        .price { margin-top: 14px; font-size: 26px; padding: 10px 18px; }
         .open-stack { gap: 13px; }
         .logo-open { width: 80%; }
         .logo-end { width: 58%; }
@@ -188,6 +191,11 @@ def segundos(dur_str):
 
 def build(scene, dur, spec):
     js = ANIM_JS.replace("({abertura, encerramento, produto})[window.__tipo]();", "")
+    if spec.get("preco_sobre_foto"):
+        # no feed o selo de preço fica sobreposto no canto da foto
+        js = ("(function(){const p=document.querySelector('.price'),"
+              "w=document.querySelector('.photo-wrap');"
+              "if(p&&w)w.appendChild(p);})();\n") + js
     js += f"\nwindow.__D = {dur * 1000:.0f};\nwindow.__tipo = '{TIPO.get(scene['n'], 'produto')}';\n"
     js += "({abertura, encerramento, produto})[window.__tipo]();\n"
     return TMPL.format(css=CSS, frame_css=frame_css(spec), corpo=scene["corpo"], js=js)

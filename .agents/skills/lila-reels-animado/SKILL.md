@@ -77,8 +77,12 @@ Não é recorte nem letterbox: o formato tem seu próprio bloco `css` em
 com a vertical mais curta:
 
 - `.photo-wrap` vai a **76%** de largura e centraliza;
-- tipografia desce um degrau: `.pname` 25 px, `.psub` 12,5 px, `.pben` 15 px,
-  `.price` 26 px com padding 10×18;
+- tipografia desce um degrau: `.pname` 25 px, `.psub` 12,5 px, `.pben` 15 px;
+- **selo de preço sobreposto na foto** (padrão de feed que converte mais):
+  `preco_sobre_foto=True` no spec, um script move `.price` para dentro de
+  `.photo-wrap` antes das animações (em `gen_frames.py` é o `JS_PRECO`), e o CSS
+  do feed posiciona `absolute; right: 6%; bottom: 6%; font-size: 25px; z-index: 2`.
+  No Reels nada muda: o selo segue no fluxo, abaixo do texto.
 - cenas 01/06: `.open-stack` com `gap: 13px`, `.logo-open` 80%, `.logo-end` 58%,
   `.cta` 26 px, `.cta-link`/`.cta-end` 14 px.
 
