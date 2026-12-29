@@ -1,0 +1,15 @@
+__pycache__/
+*.pyc
+.DS_Store
+frames/_anim-*
+.qa*/
+
+# dados do cliente e artefatos gerados: NUNCA versionar
+dados_cliente.json
+frames/
+audio/
+storyboard.html
+storyboard.png
+board_full.jpg
+board_small.jpg
+*.mp4
